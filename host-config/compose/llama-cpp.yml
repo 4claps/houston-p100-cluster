@@ -1,0 +1,223 @@
+services:
+  qwen38:
+    image: p100-llamacpp-test:latest
+    container_name: kmic68-qwen38
+    profiles: ["qwen38"]
+    working_dir: /workspace/build-nccl
+    environment:
+      GGML_CUDA_P2P: "1"
+      GGML_CUDA_GRAPHS_PRE_VOLTA: "3"
+      LLAMA_SPEC_SAMPLE_TEMP: "1.0"
+      LLAMA_SPEC_DRAFT_TOPK: "20"
+      NCCL_P2P_LEVEL: "SYS"
+    command: >
+      ./bin/llama-server --host 0.0.0.0 --port 8080
+      -m /mnt/models/Qwen3.8-27B-UD-Q6_K_XL.gguf --jinja
+      --mmproj /mnt/models/mmproj-F16.gguf
+      --cache-ram 0 --no-cache-idle-slots --parallel 1 -c 262144 -n 25000
+      -ngl 99 -sm tensor -ts 1/1/1/1 -fa 1 -ctk q4_0 -ctv q4_0 -b 2048 -ub 2048
+      -lm none -fit off
+      --spec-type draft-mtp --spec-draft-n-max 3 --spec-draft-p-min 0.0
+      -ngld 99 -ubd 64 -ctkd q4_0 -ctvd q4_0
+      --temp 1.0 --top-k 20 --top-p 0.95 --min-p 0.0 --metrics
+    ports:
+      - "8080:8080"
+    restart: unless-stopped
+    volumes:
+      - ${HOME}/p100-docker-test/build-nccl:/workspace/build-nccl
+      - ${HOME}/models:/mnt/models:ro
+    deploy:
+      resources:
+        reservations:
+          devices:
+            - driver: nvidia
+              count: all
+              capabilities: [gpu]
+
+  # Qwen3.8-27B on the two P100s only (the Nov 23 Inkling-vs-Qwen battery settings), LAN :8080, model id qwen3.8-27b.
+  # Needs both P100s: stop Inkling / sdcpp-split first.  docker compose --profile qwen38-2p100 up -d
+  qwen38-2p100:
+    image: p100-llamacpp-test:latest
+    container_name: q38-test
+    profiles: ["qwen38-2p100"]
+    working_dir: /workspace/src/build-opt
+    environment:
+      GGML_CUDA_P2P: "1"
+      GGML_CUDA_GRAPHS_PRE_VOLTA: "3"
+      LLAMA_SPEC_SAMPLE_TEMP: "1.0"
+      LLAMA_SPEC_DRAFT_TOPK: "20"
+    command: >
+      ./bin/llama-server -m /mnt/models/Qwen3.8-27B-UD-Q6_K_XL.gguf --alias qwen3.8-27b
+      -ngl 99 -sm tensor -fa 1 -ctk q4_0 -ctv q4_0 -c 262144 -b 2048 -ub 2048 -np 1
+      --spec-type draft-mtp --spec-draft-n-max 4 --spec-draft-p-min 0.2 -ngld 99 -ubd 64 -ctkd q4_0 -ctvd q4_0
+      --jinja --temp 1.0 --top-k 20 --top-p 0.95 --min-p 0.0 --mmproj /mnt/models/mmproj-F16.gguf --no-mmproj-offload
+      --cache-ram 0 --metrics --host 0.0.0.0 --port 8080
+    ports:
+      - "8080:8080"
+    mem_limit: 12g
+    oom_score_adj: 1000
+    volumes:
+      - ${HOME}/models:/mnt/models:ro
+      - ${HOME}/p100-docker-test/src-bbad6fc:/workspace/src:ro
+    deploy:
+      resources:
+        reservations:
+          devices:
+            - driver: nvidia
+              device_ids: ["GPU-UUID-OF-P100-1", "GPU-UUID-OF-P100-2"]
+              capabilities: [gpu]
+
+  # --- "split" profile: the 2+2 layout from 3gpu-optimization/QWEN36-2X2.md ---
+  # Qwen3.8 (vision, projector on CPU) on GPUs 2,3 at :8080, Qwen3.6 on GPUs 0,1 at :8082.
+  # Swap from 4-card production:  docker compose stop qwen38 && docker compose --profile split up -d
+  # Back to production:           docker compose --profile split stop && docker compose up -d qwen38
+  qwen38-split:
+    image: p100-llamacpp-test:latest
+    container_name: kmic68-qwen38-split
+    profiles: ["split"]
+    working_dir: /workspace/build-nccl
+    environment:
+      GGML_CUDA_P2P: "1"
+      GGML_CUDA_GRAPHS_PRE_VOLTA: "3"
+      LLAMA_SPEC_SAMPLE_TEMP: "1.0"
+      LLAMA_SPEC_DRAFT_TOPK: "20"
+      NCCL_P2P_LEVEL: "SYS"
+      # pinned by UUID to the two P100s (2026-11-07: Tesla M10 added, its 4 GPUs are indexes 0-3)
+      CUDA_VISIBLE_DEVICES: "GPU-UUID-OF-P100-1,GPU-UUID-OF-P100-2"
+    command: >
+      ./bin/llama-server --host 0.0.0.0 --port 8080
+      -m /mnt/models/Qwen3.8-27B-UD-Q6_K_XL.gguf --jinja
+      --mmproj /mnt/models/mmproj-F16.gguf --no-mmproj-offload
+      --cache-ram 0 --no-cache-idle-slots --parallel 1 -c 262144 -n 25000
+      -ngl 99 -sm tensor -ts 1/1 -fa 1 -ctk q4_0 -ctv q4_0 -b 2048 -ub 2048
+      -lm none -fit off
+      --spec-type draft-mtp --spec-draft-n-max 3 --spec-draft-p-min 0.0
+      -ngld 99 -ubd 64 -ctkd q4_0 -ctvd q4_0
+      --temp 1.0 --top-k 20 --top-p 0.95 --min-p 0.0 --metrics
+    ports:
+      - "8080:8080"
+    restart: unless-stopped
+    volumes:
+      - ${HOME}/p100-docker-test/build-nccl:/workspace/build-nccl
+      - ${HOME}/models:/mnt/models:ro
+    deploy:
+      resources:
+        reservations:
+          devices:
+            - driver: nvidia
+              count: all
+              capabilities: [gpu]
+
+  # Small vision model on card 1 (shares it with the image server's text encoder). The agent uses it for pictures:
+  # prod Qwen3.8 runs its image encoder on the CPU, which takes minutes per image. Port 8083.
+  qwen3vl-4b-vision:
+    image: p100-llamacpp-test:latest
+    container_name: kmic68-qwen3vl-4b
+    profiles: ["split"]
+    working_dir: /workspace/build-nccl
+    command: >
+      ./bin/llama-server --host 0.0.0.0 --port 8083
+      -m /mnt/models/qwen3-vl-4b/Qwen3-VL-4B-Instruct-UD-Q4_K_XL.gguf
+      --mmproj /mnt/models/qwen3-vl-4b/mmproj-F16.gguf
+      -ngl 99 -fa 1 -c 8192 -ctk q8_0 -ctv q8_0 --parallel 1 --jinja
+      --image-max-tokens 1280 --cache-ram 0 --temp 0.2
+    ports:
+      - "8083:8083"
+    restart: unless-stopped
+    volumes:
+      - ${HOME}/p100-docker-test/build-nccl:/workspace/build-nccl
+      - ${HOME}/models:/mnt/models:ro
+    deploy:
+      resources:
+        reservations:
+          devices:
+            - driver: nvidia
+              device_ids: ["1"]
+              capabilities: [gpu]
+
+  # stable-diffusion.cpp (patched, tensor parallel over 2 cards) for image generation; the agent calls it at :8082.
+  # Binary built per tesla-p100-comfyui-imagegen/sdcpp; models in /data/imagegen/models. The first image after a
+  # start takes 1.5-4 min (weights read from the spinning disk), then about 14 s per 1024x1024 klein image.
+  sdcpp-split:
+    image: p100-llamacpp-test:latest
+    container_name: kmic68-sdcpp-split
+    profiles: ["split"]
+    entrypoint: ["/b/sd-server"]
+    environment:
+      SD_TP_DEVICES: "CUDA0,CUDA1"
+      SD_ZIMAGE_OUT_PREC_F32: "1"
+    command: >
+      --listen-ip 0.0.0.0 --listen-port 8082
+      --diffusion-model /m/diffusion_models/flux-2-klein-4b.safetensors
+      --vae /m/vae/flux2-vae.safetensors --llm /m/text_encoders/qwen_3_4b.safetensors
+      --type f16 --auto-fit off --backend "all=cuda0,diffusion=tp,te=cuda1" --steps 4 --cfg-scale 1.0
+    ports:
+      - "8082:8082"
+    restart: unless-stopped
+    volumes:
+      - ${HOME}/sdcpp/bin-tp:/b:ro
+      - /data/imagegen/models:/m:ro
+    deploy:
+      resources:
+        reservations:
+          devices:
+            - driver: nvidia
+              device_ids: ["GPU-UUID-OF-P100-1", "GPU-UUID-OF-P100-2"]
+              capabilities: [gpu]
+
+  # shinbunbun 29-patches v0.4.0 host build; it needs glibc 2.43, so it runs in fedora:44
+  # with the host CUDA 12.9 libraries mounted (the p100-llamacpp-test image is too old).
+  qwen36-split:
+    image: fedora:44
+    container_name: kmic68-qwen36-split
+    profiles: ["qwen36-split"]   # taken out of the "split" profile 2026-10-27: cards 0,1 now run sdcpp-split
+    environment:
+      GGML_CUDA_P2P: "1"
+      CUDA_VISIBLE_DEVICES: "0,1"
+      LD_LIBRARY_PATH: "/usr/local/cuda/lib64"
+    command: >
+      ${HOME}/src/llama.cpp-v040-patched/build/bin/llama-server --host 0.0.0.0 --port 8082
+      -m /mnt/data-models/Qwen3.6-35B-A3B-MTP-UD-Q4_K_XL.gguf --jinja
+      --cache-ram 0 --no-cache-idle-slots --parallel 1 -c 262144 -n 25000
+      -sm layer -fa on -ctk f16 -ctv f16 -ngl 99 -b 2048 -ub 512 -fit off -lm none
+      --spec-type draft-mtp --spec-draft-n-max 3 --spec-draft-p-min 0.75
+      --temp 1.0 --top-k 20 --top-p 0.95 --min-p 0.0 --metrics
+    ports:
+      - "8082:8082"
+    restart: unless-stopped
+    volumes:
+      - ${HOME}/src/llama.cpp-v040-patched:${HOME}/src/llama.cpp-v040-patched:ro
+      - /usr/local/cuda-12.9:/usr/local/cuda:ro
+      - /data/models:/mnt/data-models:ro
+    deploy:
+      resources:
+        reservations:
+          devices:
+            - driver: nvidia
+              count: all
+              capabilities: [gpu]
+
+  qwen36:
+    image: p100-llamacpp-test:latest
+    container_name: kmic68-qwen36
+    profiles: ["qwen36"]
+    working_dir: /workspace/src/build-opt
+    command: >
+      ./bin/llama-server --host 0.0.0.0 --port 8080
+      -m /mnt/models/Qwen3.6-35B-A3B-MTP-UD-Q4_K_XL.gguf
+      -ngl 99 -ts 1/1/1 -fa on -sm layer --ctx-size 65536
+      --cache-type-k q8_0 --cache-type-v q8_0 --parallel 1
+      --jinja --cache-ram 0 --no-cache-idle-slots
+      --spec-type draft-mtp --spec-draft-n-max 3 --spec-draft-p-min 0.75
+    ports:
+      - "8080:8080"
+    volumes:
+      - ./build-opt:/workspace/src/build-opt
+      - ${HOME}/models:/mnt/models:ro
+    deploy:
+      resources:
+        reservations:
+          devices:
+            - driver: nvidia
+              count: all
+              capabilities: [gpu]

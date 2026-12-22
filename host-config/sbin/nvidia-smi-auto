@@ -1,0 +1,13 @@
+#!/bin/bash
+# /usr/local/bin/nvidia-smi-auto : nvidia-smi for whichever driver owns houston's P100s.
+# nvidia_rs: NVIDIA's 580.178.04 nvidia-smi inside the nvrs-ns.sh namespace; stock: /usr/bin/nvidia-smi.
+# Run through sudo (exporters), only read-only queries are passed on.
+if [ -n "${SUDO_USER:-}" ]; then
+  for a in "$@"; do case "$a" in
+    --query-gpu=*|--query-compute-apps=*|--format=*|--help-query-gpu|--help-query-compute-apps|-L|--list-gpus|--version|-q|-x|-i|[0-9]*) ;;
+    *) echo "nvidia-smi-auto: refused argument $a" >&2; exit 2;; esac; done
+fi
+if [ -d /sys/module/nvidia_rs ]; then
+  exec /data/nvdriver-m10/nvdriver/tools/host/nvrs-ns.sh /data/nvdriver-m10/nvdriver/target/nv178/bin/nvidia-smi "$@"
+fi
+exec /usr/bin/nvidia-smi "$@"

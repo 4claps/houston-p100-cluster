@@ -1,0 +1,14 @@
+[Unit]
+Description=Move houston P100s to nvidia_rs (falls back to stock)
+After=systemd-udev-settle.service systemd-modules-load.service local-fs.target
+Wants=systemd-udev-settle.service
+Before=nvidia-persistenced.service nvidia-power-limit.service nvidia-gpu-exporter.service gpu-fan-control.service llama-p100-rs.service
+
+[Service]
+Type=oneshot
+RemainAfterExit=yes
+ExecStart=/usr/local/sbin/p100-rs-boot.sh
+TimeoutStartSec=300
+
+[Install]
+WantedBy=multi-user.target
