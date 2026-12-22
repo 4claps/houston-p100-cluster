@@ -1,0 +1,12 @@
+[Unit]
+Description=NVIDIA GPU Exporter
+After=network.target
+
+[Service]
+User=prometheus-exporters
+Group=prometheus-exporters
+ExecStart=/usr/local/bin/nvidia_gpu_exporter
+Restart=always
+
+[Install]
+WantedBy=multi-user.target

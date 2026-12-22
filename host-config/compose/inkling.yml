@@ -1,0 +1,43 @@
+# Inkling 2 Mini on houston's two P100s: Megla's ink2 engine (github.com/Megla123/Scream-P100, branch inkling2),
+# latest tested build @3564723, 512k context (KV int8 past 32k), pictures on the CPU. OpenAI-compatible API on :8080.
+# Battery 2026-11-22: 27/27, 83 s/task (Qwen3.8-27B Q6_K_XL on the same cards: 26/27, 129 s).
+#
+# It needs BOTH P100s, like the image server (kmicdockercompose sdcpp-split, :8082), so only one of them runs at a time:
+#   cd ~/models/kmicdockercompose && docker compose stop sdcpp-split     # free the cards
+#   cd ~/models/inkling && docker compose --profile inkling up -d        # ready in ~2.5 min (model read from /data)
+#   docker compose --profile inkling down                                # stop it, then start sdcpp-split again
+#
+# Image: localhost/ink2-p100:3564723, built ON houston from Containerfile.ink2-3564723 (copy here, build context
+# /data/inkling2): the llama.cpp CPU parts must be built on this box, the i7-3930K has no AVX2.
+# Model, drafter, projector and the server venv: /data/inkling2/data.
+services:
+  inkling:
+    image: localhost/ink2-p100:${INK2_TAG:-0bf52fd}   # INK2_TAG=3564723 docker compose ... for the previous build
+    container_name: inkling2
+    profiles: ["inkling"]
+    working_dir: /opt/ink2/engine-inkling2
+    command: ["bash", "run.sh", "/data/inkling2", "512k", "8080"]
+    environment:
+      INK2_HOST: "0.0.0.0"
+      # houston has 16 GB RAM. The engine defaults (24 and 32 GiB of page-locked RAM for conversation checkpoints and
+      # parked conversations) would starve the box; these values were used for the battery above.
+      INK2_CKPT_MB: "2048"
+      INK2_PARK_MB: "4096"
+    ports:
+      - "8080:8080"
+    volumes:
+      - /data/inkling2/data:/data/inkling2
+    ipc: host
+    ulimits:
+      memlock: -1
+    mem_limit: 12g
+    oom_score_adj: 1000
+    stop_grace_period: 60s
+    restart: unless-stopped
+    deploy:
+      resources:
+        reservations:
+          devices:
+            - driver: nvidia
+              device_ids: ["GPU-UUID-OF-P100-1", "GPU-UUID-OF-P100-2"]
+              capabilities: [gpu]

@@ -64,8 +64,8 @@ Most of the other documents here were written before this change. Where they say
 running directly on the host, with layer split and a 125 W limit. Each carries a dated
 note saying so.
 
-This repo is documentation only — no Ansible, no provisioning scripts. It
-exists so that the non-obvious parts of this build (particularly a BIOS
+This repo is documentation — no Ansible, no provisioning. The scripts and service
+files in [host-config/](host-config/) are reference copies. It exists so that the non-obvious parts of this build (particularly a BIOS
 modification that isn't something you'd want to reverse-engineer twice)
 are written down somewhere durable.
 
@@ -78,6 +78,8 @@ are written down somewhere durable.
   expose it
 - [SOFTWARE.md](SOFTWARE.md) — OS, driver, fan control, the persistent
   150 W GPU power limit, and the settings production runs now
+- [host-config/](host-config/) — boot, fan, driver, Docker and service files
+  from the running host, with the order to restore them in
 - [LLAMA-CPP-P100-ENHANCEMENTS.md](LLAMA-CPP-P100-ENHANCEMENTS.md) — building
   llama.cpp for Pascal and the P100 performance patches
 - [BENCHMARKING.md](BENCHMARKING.md) — baseline-vs-patched throughput

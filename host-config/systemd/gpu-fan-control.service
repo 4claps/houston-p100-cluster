@@ -1,0 +1,10 @@
+[Unit]
+Description=GPU-reactive fan control
+After=multi-user.target
+
+[Service]
+ExecStart=/usr/local/bin/gpu-fan-control.sh
+Restart=always
+
+[Install]
+WantedBy=multi-user.target
