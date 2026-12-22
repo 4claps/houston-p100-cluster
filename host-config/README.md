@@ -17,7 +17,8 @@ expand them for you, so put the real values in before use. Real UUIDs come from 
 
 Files in `etc/`: `daemon.json` → `/etc/docker/`, `containerd-config.toml` → `/etc/containerd/config.toml`,
 `*.conf` → `/etc/modprobe.d/`, `default-grub` → `/etc/default/grub`, `sysconfig-lm_sensors` →
-`/etc/sysconfig/lm_sensors`. `selinux-file_contexts.subs` is written by
+`/etc/sysconfig/lm_sensors`, `rpm-macros.nvidia-kmod` →
+`/etc/rpm/macros.nvidia-kmod`. `selinux-file_contexts.subs` is written by
 `semanage fcontext -a -e /var/lib/docker /data/docker` (same for containerd).
 
 Not included: keys, user accounts, network, firewall and sudo files, exporter binaries, driver
@@ -32,5 +33,8 @@ modules and firmware.
    creates missing ones as empty, root-owned folders.
 4. Start `gpu-fan-control` and check that the fans respond **before installing the GPUs**. The cards are
    passively cooled.
-5. `p100-rs-boot.sh` needs a driver module built for the running kernel. Without one it leaves the
+5. Turn Secure Boot off if the new install boots in UEFI mode, or the kernel rejects the drivers.
+6. Put `macros.nvidia-kmod` in place before building the 580 driver. The package picks the open or
+   proprietary module from the cards present at build time, and the open one does not support these cards.
+7. `p100-rs-boot.sh` needs a driver module built for the running kernel. Without one it leaves the
    cards on the stock driver.

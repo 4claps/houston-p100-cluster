@@ -9,12 +9,15 @@
 set -u
 KO=/opt/nvidia-rs/$(uname -r)/nvidia_rs.ko
 P100="0000:01:00.0 0000:02:00.0"
-M10_ALL="0000:05:00.0 0000:06:00.0 0000:07:00.0 0000:08:00.0"
+# Tesla M10 dies by PCI ID, never by address: without the M10 other devices get buses 05-08
+# (2026-12-21: this script unbound the ASM1061 SATA and ASM1042 USB controllers there).
+M10_ALL=$(lspci -Dn -d 10de:13bd | cut -d" " -f1 | tr "\n" " ")
 PARAMS="runtime_engines=1 driver_version=580.178.04 gp100_vram_reserve=3 gp100_cilp=1 gp100_util=1 gp100_pmu_idle_s=60 gm107_mclk=1"
 say(){ echo "p100-rs: $*"; }
 drv(){ basename "$(readlink /sys/bus/pci/devices/$1/driver 2>/dev/null)" 2>/dev/null; }
 M10=""; for b in $M10_ALL; do [ -e /sys/bus/pci/devices/$b ] && M10="$M10 $b"; done
 ALL="$P100 $M10"
+for b in $P100; do [ "$(cat /sys/bus/pci/devices/$b/vendor 2>/dev/null):$(cat /sys/bus/pci/devices/$b/device 2>/dev/null)" = "0x10de:0x15f8" ] || { say "$b is not a Tesla P100: nothing changed"; exit 0; }; done
 stock(){ say "staying on stock: $*"; for b in $ALL; do echo > /sys/bus/pci/devices/$b/driver_override 2>/dev/null; done
   grep -q "^nvidia_rs " /proc/modules && rmmod nvidia_rs 2>/dev/null
   modprobe nvidia; for b in $ALL; do [ -e /sys/bus/pci/devices/$b/driver ] || echo $b > /sys/bus/pci/drivers/nvidia/bind; done

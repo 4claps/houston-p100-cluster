@@ -1,0 +1,2 @@
+# Tesla P100 (Pascal) and M10 (Maxwell) need the proprietary module; never auto-pick the open one
+%_without_kmod_nvidia_detect 1
